@@ -33,6 +33,14 @@ Date civil_from_days(std::int64_t days) noexcept {
     return Date{static_cast<int>(y), static_cast<int>(m), static_cast<int>(d)};
 }
 
+bool is_valid_date(const Date& date) noexcept {
+    if (date.month < 1 || date.month > 12 || date.day < 1 || date.day > 31) {
+        return false;
+    }
+    // A day past the end of its month converts back into the next month.
+    return civil_from_days(days_from_civil(date.year, date.month, date.day)).month == date.month;
+}
+
 double to_unix_seconds(const Date& date, const UtcTime& time) noexcept {
     return static_cast<double>(days_from_civil(date.year, date.month, date.day)) * kSecondsPerDay +
            time.seconds_of_day();
