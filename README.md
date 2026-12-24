@@ -83,6 +83,7 @@ nmea-logger INPUT [OPTIONS]
 | `--bind` | `ADDRESS` | IPv4 address for `--udp`, default `0.0.0.0` |
 | `-r`, `--replay-speed` | `X` | Pace file input by its timestamps at X× real time |
 | `--gpx` | `PATH` | Write GPX 1.1 track on exit |
+| `--gpx-stream` | `PATH` | Write the GPX track fix by fix, for long sessions; `PATH` must not exist yet |
 | `--geojson` | `PATH` | Write GeoJSON with track, fence polygons and event points |
 | `--tee` | `PATH` | Append every valid raw sentence (record for later replay) |
 | `--name` | `TEXT` | Track name in exports |
@@ -150,6 +151,14 @@ nmea-logger --file tests/fixtures/metu_ride.nmea --quiet --vincenty --max-hdop 2
 
 Rejected sentences are listed with their reason (`checksum-mismatch`, `unsupported-type`, …); the summary shows how many fixes the HDOP filter removed.
 
+**6. Log for days without losing the track**
+
+```bash
+nmea-logger --serial /dev/ttyACM0 --quiet --gpx-stream "track-$(date +%F-%H%M%S).gpx"
+```
+
+Each fix is written as soon as its epoch closes, and the file is a complete GPX document after every one. If the process is killed, only the epoch still being assembled is missing. Track points are not kept in memory unless `--gpx` or `--geojson` is also given. The writer does not call `fsync`, so a power cut can still lose or damage what the kernel had not yet written to disk. If a write fails (for example, disk full), the logger stops with exit status `1` and tries to put the last complete document back.
+
 ## Architecture
 
 ```text
@@ -182,7 +191,7 @@ Rejected sentences are listed with their reason (`checksum-mismatch`, `unsupport
 | `std::variant` message type | Exhaustive `std::visit`, no heap allocation, no RTTI | Adding a sentence touches the variant |
 | Haversine by default, Vincenty on request | Haversine is ~10× faster and its ≤ 0.5 % error is below GNSS noise at walking/driving scale | Long baselines need `--vincenty` |
 | Polygon test in a local equirectangular frame | Exact enough for fences up to tens of km, handles the antimeridian | Not suitable for continent-sized polygons |
-| Points kept in memory, exports written on exit via temp file + rename | Simple, atomic files; 24 h at 1 Hz is only ~20 MB | A crash loses the export — `--tee` keeps the raw data |
+| Points kept in memory, exports written on exit via temp file + rename | Simple, atomic files; 24 h at 1 Hz is only ~20 MB | A crash loses the export — `--gpx-stream` keeps the track, `--tee` the raw data |
 | `poll()` with 200 ms timeout on serial/UDP | Clean `Ctrl-C`/`--duration` without threads | Up to 200 ms shutdown latency |
 
 ## Data formats
@@ -241,10 +250,12 @@ ctest --test-dir build --output-on-failure
 | `test_track`, `test_stats` | Epoch merging in any order, void GLL, ZDA dating, GST matching, outages, midnight rollover, moving time, Vincenty vs haversine |
 | `test_geofence` | Circles, concave and antimeridian polygons, enter/exit sequencing, jitter confirmation |
 | `test_export` | GPX/GeoJSON structure, escaping, edge cases |
+| `test_gpx_stream` | Complete document after every point, existing file protected, recovery from a short write |
 | `test_io` | Line reassembly, `UniqueFd`, **serial over a pseudo-terminal**, **UDP over loopback** |
 | `test_replay`, `test_pipeline` | Pacing maths, full fixture replay with known counts, distance and fence events |
 | `test_cli`, `cli_replay_end_to_end` | Argument validation; real binary run → GPX/GeoJSON/tee checked, tee replays identically |
 | `cli_position_errors` | Real binary on a GLL/ZDA/GST-only log across midnight, JSON and text output |
+| `cli_gpx_stream` | Real binary: same track as `--gpx`, rerun refused, complete GPX after the process is killed mid-replay |
 
 Line coverage is ~93 % ([report](https://bekirhankarakurt.github.io/nmea-gps-logger/coverage/)). The fixture `tests/fixtures/metu_ride.nmea` is generated deterministically by `tools/gen_fixture.py`. CI runs GCC and Clang, an ASan/UBSan job, cppcheck, clang-tidy and CodeQL.
 
@@ -277,6 +288,7 @@ nmea-gps-logger/
 │   ├── geo.hpp               haversine, Vincenty, bearings
 │   ├── geofence.hpp          fences + monitor
 │   ├── export.hpp            GPX / GeoJSON
+│   ├── gpx_stream.hpp        GPX written fix by fix
 │   ├── io.hpp                serial, UDP, file sources
 │   ├── replay.hpp            replay pacing
 │   ├── pipeline.hpp          hardware-independent processing chain
@@ -298,7 +310,7 @@ nmea-gps-logger/
 - [x] Circle and polygon geofences with jitter confirmation
 - [x] GLL, ZDA and GST (position error estimates) sentences
 - [ ] Per-constellation satellite sky view from GSV groups
-- [ ] Streaming GPX writer for multi-day sessions
+- [x] Streaming GPX writer for multi-day sessions
 - [ ] TCP client input (gpsd, NTRIP casters) and NMEA forwarding
 - [ ] KML export and geofence definitions from GeoJSON files
 
