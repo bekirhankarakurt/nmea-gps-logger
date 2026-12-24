@@ -6,7 +6,7 @@ namespace `nmea` and is header-declared under `include/nmea/`.
 | Header | Purpose |
 |---|---|
 | `sentence.hpp` | Framing, checksum validation, field splitting (`split_sentence`, `make_sentence`) |
-| `parser.hpp` / `messages.hpp` | GGA, RMC, GSA, GSV and VTG decoding into a `std::variant` `Message` |
+| `parser.hpp` / `messages.hpp` | GGA, RMC, GSA, GSV, VTG, GLL, ZDA and GST decoding into a `std::variant` `Message` |
 | `track.hpp` | `FixAssembler`: merges one epoch of sentences into a `TrackPoint` |
 | `stats.hpp` | `StatsAccumulator`: distance, duration, speeds, HDOP, altitude |
 | `geo.hpp` | Haversine, Vincenty inverse (WGS-84), bearing, destination |

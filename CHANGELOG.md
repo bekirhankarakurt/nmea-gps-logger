@@ -6,6 +6,19 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+- GLL parser; its position is used when an epoch has no valid GGA or RMC, and a void GLL never replaces a fix.
+- ZDA parser with calendar and leap-second validation; it dates fixes for receivers that do not send RMC.
+- GST parser; range RMS, error ellipse and latitude/longitude/altitude sigmas are attached to the matching fix and shown in text and JSON-lines output.
+- `is_valid_date()` calendar check.
+
+### Changed
+- GLL, ZDA and GST sentences count as accepted instead of `unsupported`.
+- `--replay-speed` also paces logs that carry their time only in GLL.
+
+### Fixed
+- Numeric fields containing `nan` or `inf` are rejected instead of being accepted as values.
+
 ## [1.0.0] - 2026-11-04
 
 ### Added

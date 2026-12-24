@@ -164,9 +164,9 @@ Rejected sentences are listed with their reason (`checksum-mismatch`, `unsupport
  │ Pipeline (pipeline.hpp) — no I/O, fully unit-testable              │
  │                                                                    │
  │  split_sentence ─► parse ─► FixAssembler ─► HDOP ─► StatsAccumulator│
- │  (checksum)       (GGA/RMC/  (epoch merge,  filter   (geo.hpp:      │
- │                    GSA/GSV/   date rollover)          haversine /   │
- │                    VTG)                               Vincenty)     │
+ │  (checksum)       (GGA, RMC, (epoch merge,  filter   (geo.hpp:      │
+ │                    GLL, ZDA,  date rollover)          haversine /   │
+ │                    GST, …)                            Vincenty)     │
  │                                         └──────────► GeofenceMonitor│
  └────────────────────────────────────┬───────────────────────────────┘
                                       ▼
@@ -177,12 +177,12 @@ Rejected sentences are listed with their reason (`checksum-mismatch`, `unsupport
 
 | Decision | Why | Cost |
 |---|---|---|
-| Epoch assembly keyed on UTC time-of-day | Receivers emit GGA/RMC/GSA/VTG in vendor-specific order; keying on time merges them regardless | A fix is emitted when the *next* epoch starts (one-epoch latency, ~1 s at 1 Hz) |
+| Epoch assembly keyed on UTC time-of-day | Receivers emit GGA/RMC/GLL/GSA/VTG in vendor-specific order; keying on time merges them regardless | A fix is emitted when the *next* epoch starts (one-epoch latency, ~1 s at 1 Hz) |
 | `Result<T>` value-or-error instead of exceptions in the parser | Bad input is expected, not exceptional; zero-cost rejection at line rate | Slightly more verbose call sites |
 | `std::variant` message type | Exhaustive `std::visit`, no heap allocation, no RTTI | Adding a sentence touches the variant |
 | Haversine by default, Vincenty on request | Haversine is ~10× faster and its ≤ 0.5 % error is below GNSS noise at walking/driving scale | Long baselines need `--vincenty` |
 | Polygon test in a local equirectangular frame | Exact enough for fences up to tens of km, handles the antimeridian | Not suitable for continent-sized polygons |
-| Points kept in memory, exports written on exit via temp file + rename | Simple, atomic files; 24 h at 1 Hz is only ~8 MB | A crash loses the export — `--tee` keeps the raw data |
+| Points kept in memory, exports written on exit via temp file + rename | Simple, atomic files; 24 h at 1 Hz is only ~20 MB | A crash loses the export — `--tee` keeps the raw data |
 | `poll()` with 200 ms timeout on serial/UDP | Clean `Ctrl-C`/`--duration` without threads | Up to 200 ms shutdown latency |
 
 ## Data formats
@@ -196,6 +196,9 @@ Rejected sentences are listed with their reason (`checksum-mismatch`, `unsupport
 | `GSA` | selection mode, 2D/3D, PRNs used, PDOP/HDOP/VDOP, NMEA 4.1 system ID | HDOP used when GGA lacks it |
 | `GSV` | satellites in view: PRN, elevation, azimuth, SNR, NMEA 4.1 signal ID | Parsed and counted, not part of fixes |
 | `VTG` | true/magnetic course, speed (kn and km/h), FAA mode | Speed/course fallback when RMC is absent |
+| `GLL` | position, time, status, FAA mode | Position used when the epoch has no valid GGA or RMC; status `V` or mode `N` is ignored |
+| `ZDA` | time, date (four-digit year), local zone offset | Dates fixes like RMC does; accepts leap second `23:59:60`, rejects impossible dates |
+| `GST` | range RMS, error ellipse, latitude/longitude/altitude sigma | Attached to the fix with the same time; empty values are omitted from the output |
 
 Any talker ID is accepted (`GP`, `GN`, `GL`, `GA`, `GB`, `BD`, …). Proprietary (`$P…`) and other well-formed sentences are counted as `unsupported` and still recorded by `--tee`.
 
@@ -215,11 +218,13 @@ Any talker ID is accepted (`GP`, `GN`, `GL`, `GA`, `GB`, `BD`, …). Proprietary
 
 | `type` | Fields |
 |---|---|
-| `fix` | `time`, `lat`, `lon`, `alt_m`?, `speed_kmh`?, `course_deg`?, `hdop`?, `sats`?, `quality` |
+| `fix` | `time`, `lat`, `lon`, `alt_m`?, `speed_kmh`?, `course_deg`?, `hdop`?, `sats`?, `quality`, `range_rms_m`?, `err_major_m`?, `err_minor_m`?, `err_orient_deg`?, `sigma_lat_m`?, `sigma_lon_m`?, `sigma_alt_m`? |
 | `event` | `fence`, `transition` (`ENTER`/`EXIT`), `time`, `lat`, `lon` |
 | `summary` | `lines`, `accepted`, `rejected`, `checksum_errors`, `unsupported`, `fixes`, `filtered`, `distance_m`, `duration_s`, `moving_time_s`, `max_speed_kmh`, `avg_speed_kmh`, `mean_hdop`?, `max_hdop`?, `events` |
 
-`time` is ISO 8601 UTC when a date is known (from RMC), otherwise `hh:mm:ssZ`. GeoJSON features carry `kind` = `track`, `geofence` or `fence-event`.
+Fields marked `?` appear only when the receiver reports them. `range_rms_m`, `err_*` and `sigma_*` come from GST in metres; the ellipse axes and sigmas are 1-sigma values (`err_orient_deg`: ellipse semi-major axis, degrees from true north). The text output shows them as `sigma LAT/LON/ALT m` before the fix quality.
+
+`time` is ISO 8601 UTC when a date is known (from RMC or ZDA), otherwise `hh:mm:ssZ`. GeoJSON features carry `kind` = `track`, `geofence` or `fence-event`.
 
 ## Testing
 
@@ -231,14 +236,15 @@ ctest --test-dir build --output-on-failure
 
 | Suite | Covers |
 |---|---|
-| `test_sentence`, `test_parser` | Checksums, framing errors, all five sentence types incl. NMEA 4.1 fields, corrupt/out-of-range fields |
+| `test_sentence`, `test_parser` | Checksums, framing errors, all eight sentence types incl. NMEA 4.1 fields, corrupt/out-of-range fields |
 | `test_geo`, `test_time` | Vincenty against the published Flinders Peak–Buninyong reference, antipodal fallback, calendar maths |
-| `test_track`, `test_stats` | Epoch merging in any order, outages, midnight rollover, moving time, Vincenty vs haversine |
+| `test_track`, `test_stats` | Epoch merging in any order, void GLL, ZDA dating, GST matching, outages, midnight rollover, moving time, Vincenty vs haversine |
 | `test_geofence` | Circles, concave and antimeridian polygons, enter/exit sequencing, jitter confirmation |
 | `test_export` | GPX/GeoJSON structure, escaping, edge cases |
 | `test_io` | Line reassembly, `UniqueFd`, **serial over a pseudo-terminal**, **UDP over loopback** |
 | `test_replay`, `test_pipeline` | Pacing maths, full fixture replay with known counts, distance and fence events |
 | `test_cli`, `cli_replay_end_to_end` | Argument validation; real binary run → GPX/GeoJSON/tee checked, tee replays identically |
+| `cli_position_errors` | Real binary on a GLL/ZDA/GST-only log across midnight, JSON and text output |
 
 Line coverage is ~93 % ([report](https://bekirhankarakurt.github.io/nmea-gps-logger/coverage/)). The fixture `tests/fixtures/metu_ride.nmea` is generated deterministically by `tools/gen_fixture.py`. CI runs GCC and Clang, an ASan/UBSan job, cppcheck, clang-tidy and CodeQL.
 
@@ -251,7 +257,7 @@ Line coverage is ~93 % ([report](https://bekirhankarakurt.github.io/nmea-gps-log
 | `0 fixes` but sentences are accepted | Receiver has no fix yet (GGA quality 0 / RMC `V`). Wait for sky view; `--json` + GSV in the raw log show satellites |
 | Nothing arrives on `--udp` | Check the phone and computer are on the same network, the app targets the right IP/port, and the firewall allows UDP (`sudo ufw allow 10110/udp`) |
 | Log has no `*hh` checksums | Add `--no-checksum` |
-| GPX has no `<time>` elements | The stream has no RMC, so no date is known; enable RMC on the receiver |
+| GPX has no `<time>` elements | The stream has no RMC or ZDA, so no date is known; enable one of them on the receiver |
 | Many fixes dropped with `--max-hdop` | Raise the threshold; HDOP > 5 is poor, < 2 is good |
 | Fence events flicker at the boundary | Use `--fence-confirm 3` |
 
@@ -264,7 +270,7 @@ nmea-gps-logger/
 ├── app/main.cpp              CLI: sources, signal handling, output, exports
 ├── include/nmea/             Public headers (one per module)
 │   ├── sentence.hpp          framing + checksum
-│   ├── parser.hpp            GGA/RMC/GSA/GSV/VTG decoding
+│   ├── parser.hpp            GGA/RMC/GSA/GSV/VTG/GLL/ZDA/GST decoding
 │   ├── messages.hpp          message structs and enums
 │   ├── track.hpp             epoch → TrackPoint assembly
 │   ├── stats.hpp             trip statistics
@@ -290,7 +296,7 @@ nmea-gps-logger/
 - [x] Serial, UDP and file inputs with replay and recording
 - [x] GPX and GeoJSON export, trip statistics
 - [x] Circle and polygon geofences with jitter confirmation
-- [ ] GLL, ZDA and GST (position error estimates) sentences
+- [x] GLL, ZDA and GST (position error estimates) sentences
 - [ ] Per-constellation satellite sky view from GSV groups
 - [ ] Streaming GPX writer for multi-day sessions
 - [ ] TCP client input (gpsd, NTRIP casters) and NMEA forwarding
