@@ -72,36 +72,49 @@ void write_ring(std::ostream& out, const std::vector<GeoPoint>& ring) {
 
 }  // namespace
 
-void write_gpx(std::ostream& out, const std::vector<TrackPoint>& points, std::string_view name) {
-    out << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+std::string gpx_header(std::string_view name) {
+    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
            "<gpx version=\"1.1\" creator=\"nmea-gps-logger\" "
            "xmlns=\"http://www.topografix.com/GPX/1/1\">\n"
            "  <trk>\n"
-        << "    <name>" << xml_escape(name) << "</name>\n"
-        << "    <trkseg>\n";
-    for (const auto& p : points) {
-        out << "      <trkpt lat=\"" << num(p.position.lat_deg, 7) << "\" lon=\""
-            << num(p.position.lon_deg, 7) << "\">";
-        if (p.altitude_m) {
-            out << "<ele>" << num(*p.altitude_m, 1) << "</ele>";
-        }
-        if (p.has_date) {
-            out << "<time>" << format_iso8601(p.time_s) << "</time>";
-        }
-        if (p.quality == FixQuality::Dgps) {
-            out << "<fix>dgps</fix>";
-        } else if (p.quality == FixQuality::Pps) {
-            out << "<fix>pps</fix>";
-        }
-        if (p.satellites) {
-            out << "<sat>" << *p.satellites << "</sat>";
-        }
-        if (p.hdop) {
-            out << "<hdop>" << num(*p.hdop, 1) << "</hdop>";
-        }
-        out << "</trkpt>\n";
+           "    <name>" +
+           xml_escape(name) +
+           "</name>\n"
+           "    <trkseg>\n";
+}
+
+std::string gpx_point(const TrackPoint& p) {
+    std::string out = "      <trkpt lat=\"" + num(p.position.lat_deg, 7);
+    out += "\" lon=\"" + num(p.position.lon_deg, 7) + "\">";
+    if (p.altitude_m) {
+        out += "<ele>" + num(*p.altitude_m, 1) + "</ele>";
     }
-    out << "    </trkseg>\n  </trk>\n</gpx>\n";
+    if (p.has_date) {
+        out += "<time>" + format_iso8601(p.time_s) + "</time>";
+    }
+    if (p.quality == FixQuality::Dgps) {
+        out += "<fix>dgps</fix>";
+    } else if (p.quality == FixQuality::Pps) {
+        out += "<fix>pps</fix>";
+    }
+    if (p.satellites) {
+        out += "<sat>" + std::to_string(*p.satellites) + "</sat>";
+    }
+    if (p.hdop) {
+        out += "<hdop>" + num(*p.hdop, 1) + "</hdop>";
+    }
+    out += "</trkpt>\n";
+    return out;
+}
+
+std::string gpx_footer() { return "    </trkseg>\n  </trk>\n</gpx>\n"; }
+
+void write_gpx(std::ostream& out, const std::vector<TrackPoint>& points, std::string_view name) {
+    out << gpx_header(name);
+    for (const auto& p : points) {
+        out << gpx_point(p);
+    }
+    out << gpx_footer();
 }
 
 void write_geojson(std::ostream& out, const std::vector<TrackPoint>& points, std::string_view name,
