@@ -11,6 +11,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - ZDA parser with calendar and leap-second validation; it dates fixes for receivers that do not send RMC.
 - GST parser; range RMS, error ellipse and latitude/longitude/altitude sigmas are attached to the matching fix and shown in text and JSON-lines output.
 - `is_valid_date()` calendar check.
+- `--gpx-stream PATH` writes the GPX track fix by fix without keeping it in memory; the file is a complete document after every fix, so a killed run keeps its track. An existing file is never overwritten.
 
 ### Changed
 - GLL, ZDA and GST sentences count as accepted instead of `unsupported`.
