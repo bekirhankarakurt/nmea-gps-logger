@@ -40,7 +40,8 @@ namespace {
     }
     const char* const end = text.data() + text.size();
     const auto [ptr, ec] = std::from_chars(text.data(), end, out);
-    return ec == std::errc{} && ptr == end;
+    // from_chars also accepts "nan" and "inf", which would slip past range checks.
+    return ec == std::errc{} && ptr == end && std::isfinite(out);
 }
 
 [[nodiscard]] bool to_int(std::string_view text, int& out) noexcept {
