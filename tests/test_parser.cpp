@@ -212,6 +212,40 @@ TEST(gll_rejects_corrupt_fields) {
     }
 }
 
+TEST(rmc_validates_calendar_date) {
+    const auto with_date = [](const std::string& ddmmyy) {
+        return parse(make_sentence("GPRMC,083000.00,A,3953.5196,N,03246.8055,E,1.0,90.0," + ddmmyy + ",,,A"));
+    };
+    for (const char* ddmmyy : {"310126", "280226", "290224", "290200", "290280", "300426", "311299"}) {
+        const auto r = with_date(ddmmyy);
+        REQUIRE(r.ok());
+        CHECK(as<Rmc>(r).date.has_value());
+    }
+    CHECK(!as<Rmc>(with_date("")).date);
+    for (const char* ddmmyy : {
+             "310226",   // 31 February
+             "300224",   // 30 February in a leap year
+             "290226",   // not a leap year
+             "290281",   // 1981 is not a leap year
+             "310426",   // April has 30 days
+             "310626",   // June
+             "310926",   // September
+             "311126",   // November
+             "320126",   // day 32
+             "000126",   // day 0
+             "010026",   // month 0
+             "011326",   // month 13
+             "-10126",   // negative day
+             "0101-1",   // negative year
+             "01x126",   // not a number
+             "01012026"  // four-digit year
+         }) {
+        const auto r = with_date(ddmmyy);
+        REQUIRE(!r.ok());
+        CHECK_EQ(to_string(r.error()), "bad-field");
+    }
+}
+
 TEST(zda_full) {
     const auto r = parse("$GPZDA,082710.00,16,09,2002,00,00*64");
     const auto m = as<Zda>(r);
