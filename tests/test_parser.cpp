@@ -66,6 +66,14 @@ TEST(gga_rejects_corrupt_fields) {
     CHECK(parse(make_sentence("GPGGA,123519,4807.038,N")).error() == ParseError::MissingField);
 }
 
+TEST(non_finite_numbers_are_rejected) {
+    CHECK(parse(make_sentence("GPGGA,123519,nan,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,")).error() ==
+          ParseError::BadField);
+    CHECK(parse(make_sentence("GPGGA,123519,4807.038,N,01131.000,E,1,08,nan,545.4,M,46.9,M,,")).error() ==
+          ParseError::BadField);
+    CHECK(parse(make_sentence("GPVTG,054.7,T,034.4,M,inf,N,010.2,K,A")).error() == ParseError::BadField);
+}
+
 TEST(rmc_full) {
     const auto r = parse("$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*6A");
     const auto m = as<Rmc>(r);
