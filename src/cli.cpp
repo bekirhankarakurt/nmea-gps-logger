@@ -121,6 +121,7 @@ Replay:
 
 Output:
       --gpx PATH             Write the track as GPX 1.1
+      --gpx-stream PATH      Write GPX fix by fix; PATH must not exist yet
       --geojson PATH         Write track, fences and events as GeoJSON
       --tee PATH             Append every valid raw sentence to PATH (record for replay)
       --name TEXT            Track name used in exports
@@ -229,6 +230,15 @@ CliParseResult parse_cli(const std::vector<std::string>& args) {
                 return fail(needs(a));
             }
             o.gpx_path = *v;
+        } else if (a == "--gpx-stream") {
+            const auto v = value();
+            if (!v) {
+                return fail(needs(a));
+            }
+            if (v->empty()) {
+                return fail("--gpx-stream needs a file path");
+            }
+            o.gpx_stream_path = *v;
         } else if (a == "--geojson") {
             const auto v = value();
             if (!v) {
@@ -323,6 +333,11 @@ CliParseResult parse_cli(const std::vector<std::string>& args) {
         }
         if (o.replay_speed > 0.0 && o.input != InputKind::File) {
             result.error = "--replay-speed applies to --file input only";
+            return result;
+        }
+        if (!o.gpx_stream_path.empty() &&
+            (o.gpx_stream_path == o.gpx_path || o.gpx_stream_path == o.geojson_path)) {
+            result.error = "--gpx-stream needs its own file, not the --gpx or --geojson one";
             return result;
         }
     }

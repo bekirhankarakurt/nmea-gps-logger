@@ -2,6 +2,7 @@
 
 #include "nmea/cli.hpp"
 #include "nmea/export.hpp"
+#include "nmea/gpx_stream.hpp"
 #include "nmea/io.hpp"
 #include "nmea/pipeline.hpp"
 #include "nmea/replay.hpp"
@@ -263,6 +264,11 @@ int run(const nmea::CliOptions& o) {
 
     const auto source = open_source(o);
     std::cerr << "nmea-logger: reading " << source->describe() << '\n';
+    // Created after the input opened, so a failed start leaves no empty track behind.
+    std::optional<nmea::GpxStreamWriter> gpx_stream;
+    if (!o.gpx_stream_path.empty()) {
+        gpx_stream.emplace(o.gpx_stream_path, o.track_name);
+    }
     std::optional<nmea::ReplayPacer> pacer;
     if (o.replay_speed > 0.0) {
         pacer.emplace(o.replay_speed);
@@ -272,6 +278,11 @@ int run(const nmea::CliOptions& o) {
     }
 
     const auto report = [&](const nmea::LineOutcome& outcome) {
+        if (gpx_stream) {
+            for (const auto& p : outcome.points) {
+                gpx_stream->add(p);
+            }
+        }
         if (!o.quiet) {
             for (const auto& p : outcome.points) {
                 print_fix(p, o.json_lines);
@@ -306,6 +317,9 @@ int run(const nmea::CliOptions& o) {
         report(outcome);
     }
     report(pipeline.finish());
+    if (gpx_stream) {
+        std::cerr << "nmea-logger: wrote " << o.gpx_stream_path << '\n';
+    }
 
     if (!o.gpx_path.empty()) {
         write_atomically(o.gpx_path, [&](std::ostream& out) { nmea::write_gpx(out, pipeline.points(), o.track_name); });

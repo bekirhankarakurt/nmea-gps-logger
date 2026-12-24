@@ -22,6 +22,7 @@ struct CliOptions {
     std::string udp_bind{"0.0.0.0"};
     double replay_speed{0.0};          ///< 0 = no pacing.
     std::string gpx_path;
+    std::string gpx_stream_path;
     std::string geojson_path;
     std::string tee_path;
     std::string track_name{"nmea-gps-logger track"};

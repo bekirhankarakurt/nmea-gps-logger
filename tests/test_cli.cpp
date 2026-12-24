@@ -58,6 +58,18 @@ TEST(fences_from_cli) {
     CHECK_EQ(r.options->pipeline.fence_confirm_fixes, 3);
 }
 
+TEST(gpx_stream_does_not_keep_points) {
+    const auto r = cli({"-f", "a", "--gpx-stream", "t.gpx"});
+    REQUIRE(r.options.has_value());
+    CHECK_EQ(r.options->gpx_stream_path, "t.gpx");
+    CHECK(!r.options->pipeline.keep_points);
+    CHECK(cli({"-f", "a", "--gpx-stream", "t.gpx", "--gpx", "u.gpx"}).options.has_value());
+    CHECK(!cli({"-f", "a", "--gpx-stream"}).options);
+    CHECK(!cli({"-f", "a", "--gpx-stream", ""}).options);
+    CHECK(!cli({"-f", "a", "--gpx-stream", "t", "--gpx", "t"}).options);
+    CHECK(!cli({"-f", "a", "--geojson", "t", "--gpx-stream", "t"}).options);
+}
+
 TEST(fence_spec_validation) {
     CHECK(parse_circle_spec("a:1,2,3").has_value());
     CHECK(!parse_circle_spec("1,2,3").has_value());
