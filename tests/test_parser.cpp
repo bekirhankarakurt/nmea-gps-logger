@@ -150,8 +150,70 @@ TEST(vtg_full) {
     CHECK(parse(make_sentence("GPVTG,054.7,T")).error() == ParseError::MissingField);
 }
 
+TEST(gll_full) {
+    const auto r = parse("$GPGLL,4717.11364,N,00833.91565,E,092321.00,A,A*60");
+    const auto m = as<Gll>(r);
+    CHECK_EQ(message_type(r.value()), "GLL");
+    CHECK_EQ(m.talker, "GP");
+    CHECK(m.valid);
+    CHECK(m.mode == FaaMode::Autonomous);
+    REQUIRE(m.position.has_value());
+    CHECK_NEAR(m.position->lat_deg, 47.285227333, 1e-9);
+    CHECK_NEAR(m.position->lon_deg, 8.565260833, 1e-9);
+    REQUIRE(m.time.has_value());
+    CHECK_NEAR(m.time->seconds_of_day(), 33801.0, 1e-9);
+}
+
+TEST(gll_without_mode_and_other_talkers) {
+    const auto old = as<Gll>(parse("$GPGLL,4916.45,N,12311.12,W,225444,A*31"));
+    CHECK(old.valid);
+    CHECK(!old.mode);
+    CHECK_NEAR(old.position->lat_deg, 49.274166667, 1e-9);
+    CHECK_NEAR(old.position->lon_deg, -123.185333333, 1e-9);
+    const auto empty_mode = as<Gll>(parse("$GPGLL,4916.45,N,12311.12,W,225444,A,*1D"));
+    CHECK(empty_mode.valid);
+    CHECK(!empty_mode.mode);
+    const auto south = as<Gll>(parse(make_sentence("GAGLL,3351.4300,S,15112.6500,E,000001.50,A,D")));
+    CHECK_EQ(south.talker, "GA");
+    CHECK(south.mode == FaaMode::Differential);
+    CHECK_NEAR(south.position->lat_deg, -33.857166667, 1e-9);
+}
+
+TEST(gll_void) {
+    const auto v = as<Gll>(parse(make_sentence("GNGLL,,,,,083000.00,V,N")));
+    CHECK(!v.valid);
+    CHECK(!v.position);
+    CHECK(v.time.has_value());
+    const auto n = as<Gll>(parse(make_sentence("GNGLL,3953.5196,N,03246.8000,E,083000.00,A,N")));
+    CHECK(!n.valid);  // Mode 'N' overrides status.
+    const auto blank = as<Gll>(parse(make_sentence("GNGLL,,,,,,")));
+    CHECK(!blank.valid);  // A missing status is never treated as valid.
+    CHECK(!blank.time);
+}
+
+TEST(gll_rejects_corrupt_fields) {
+    CHECK(parse("$GPGLL,4717.11364,N,00833.91565,E,092321.00,A,A*61").error() == ParseError::ChecksumMismatch);
+    CHECK(parse(make_sentence("GPGLL,4916.45,N,12311.12,W")).error() == ParseError::MissingField);
+    for (const char* body : {
+             "GPGLL,4916.45,N,12311.12,W,225444,X",    // unknown status
+             "GPGLL,4916.45,N,12311.12,W,225444,AA",   // status too long
+             "GPGLL,4916.45,N,12311.12,W,225444,A,Q",  // unknown mode
+             "GPGLL,4916.45,E,12311.12,W,225444,A",    // wrong hemisphere letter
+             "GPGLL,4916.45,,12311.12,W,225444,A",     // missing hemisphere
+             "GPGLL,4916.45,N,,,225444,A",             // half a position
+             "GPGLL,9000.01,N,12311.12,W,225444,A",    // latitude beyond the pole
+             "GPGLL,4916.45,N,18000.01,W,225444,A",    // longitude beyond 180
+             "GPGLL,4916.45,N,12311.12,W,245444,A",    // hour 24
+             "GPGLL,4916.45,N,12311.12,W,2254,A",      // truncated time
+         }) {
+        const auto r = parse(make_sentence(body));
+        REQUIRE(!r.ok());
+        CHECK_EQ(to_string(r.error()), "bad-field");
+    }
+}
+
 TEST(unsupported_and_checksum_options) {
-    CHECK(parse(make_sentence("GPGLL,4916.45,N,12311.12,W,225444,A")).error() == ParseError::UnsupportedType);
+    CHECK(parse(make_sentence("GPXTE,A,A,0.67,L,N")).error() == ParseError::UnsupportedType);
     CHECK(parse(make_sentence("PGRMZ,3250,f,3")).error() == ParseError::UnsupportedType);
     CHECK(parse("$GPVTG,054.7,T,034.4,M,005.5,N,010.2,K").error() == ParseError::MissingChecksum);
     ParseOptions lenient;

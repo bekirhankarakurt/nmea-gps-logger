@@ -28,7 +28,8 @@ std::string_view message_type(const Message& message) noexcept {
         case 1: return "RMC";
         case 2: return "GSA";
         case 3: return "GSV";
-        default: return "VTG";
+        case 4: return "VTG";
+        default: return "GLL";
     }
 }
 
@@ -353,6 +354,27 @@ private:
     return Message{std::move(m)};
 }
 
+[[nodiscard]] Result<Message> parse_gll(const Sentence& s) {
+    FieldReader f(s.fields);
+    if (f.size() < 6) {
+        return ParseError::MissingField;
+    }
+    Gll m;
+    m.talker = s.talker;
+    m.position = f.position(0);
+    m.time = f.time(4);
+    const auto status = f.letter(5);
+    if (status && *status != 'A' && *status != 'V') {
+        return ParseError::BadField;
+    }
+    m.mode = f.faa_mode(6);
+    m.valid = status == 'A' && m.mode != FaaMode::NotValid;
+    if (f.bad()) {
+        return ParseError::BadField;
+    }
+    return Message{std::move(m)};
+}
+
 }  // namespace
 
 Result<Message> parse_sentence(const Sentence& sentence) {
@@ -371,6 +393,9 @@ Result<Message> parse_sentence(const Sentence& sentence) {
     }
     if (t == "VTG") {
         return parse_vtg(sentence);
+    }
+    if (t == "GLL") {
+        return parse_gll(sentence);
     }
     return ParseError::UnsupportedType;
 }
