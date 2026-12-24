@@ -139,11 +139,16 @@ public:
         int mo = 0;
         int yy = 0;
         if (s.size() != 6 || !to_int(s.substr(0, 2), dd) || !to_int(s.substr(2, 2), mo) ||
-            !to_int(s.substr(4, 2), yy) || dd < 1 || dd > 31 || mo < 1 || mo > 12 || yy < 0) {
+            !to_int(s.substr(4, 2), yy) || yy < 0) {
             bad_ = true;
             return std::nullopt;
         }
-        return Date{yy >= 80 ? 1900 + yy : 2000 + yy, mo, dd};
+        const Date result{yy >= 80 ? 1900 + yy : 2000 + yy, mo, dd};
+        if (!is_valid_date(result)) {
+            bad_ = true;
+            return std::nullopt;
+        }
+        return result;
     }
 
     /// Day, month and four-digit year in three consecutive fields.
