@@ -29,7 +29,8 @@ std::string_view message_type(const Message& message) noexcept {
         case 2: return "GSA";
         case 3: return "GSV";
         case 4: return "VTG";
-        default: return "GLL";
+        case 5: return "GLL";
+        default: return "ZDA";
     }
 }
 
@@ -49,6 +50,16 @@ namespace {
     const char* const end = text.data() + text.size();
     const auto [ptr, ec] = std::from_chars(text.data(), end, out);
     return ec == std::errc{} && ptr == end;
+}
+
+/// Strips a leading '+' or '-'; returns true for '-'.
+[[nodiscard]] bool take_sign(std::string_view& text) noexcept {
+    if (text.empty() || (text.front() != '+' && text.front() != '-')) {
+        return false;
+    }
+    const bool negative = text.front() == '-';
+    text.remove_prefix(1);
+    return negative;
 }
 
 /// Field accessor that records the first decoding failure.
@@ -132,6 +143,46 @@ public:
             return std::nullopt;
         }
         return Date{yy >= 80 ? 1900 + yy : 2000 + yy, mo, dd};
+    }
+
+    /// Day, month and four-digit year in three consecutive fields.
+    [[nodiscard]] std::optional<Date> split_date(std::size_t i) {
+        const auto day = integer(i);
+        const auto month = integer(i + 1);
+        const auto year = integer(i + 2);
+        if (!day && !month && !year) {
+            return std::nullopt;
+        }
+        if (!day || !month || !year || *year < 1980 || *year > 9999) {
+            bad_ = true;  // Incomplete, or before the GPS epoch.
+            return std::nullopt;
+        }
+        const Date date{*year, *month, *day};
+        if (!is_valid_date(date)) {
+            bad_ = true;
+            return std::nullopt;
+        }
+        return date;
+    }
+
+    /// Local zone "[-]hh","mm" as signed minutes; the sign of the hours covers both fields.
+    [[nodiscard]] std::optional<int> zone_offset(std::size_t i) {
+        auto hours_text = text(i);
+        auto minutes_text = text(i + 1);
+        if (hours_text.empty() && minutes_text.empty()) {
+            return std::nullopt;
+        }
+        const bool hours_negative = take_sign(hours_text);
+        const bool minutes_negative = take_sign(minutes_text);
+        int hours = 0;
+        int minutes = 0;
+        if (!to_int(hours_text, hours) || (!minutes_text.empty() && !to_int(minutes_text, minutes)) || hours < 0 ||
+            hours > 14 || minutes < 0 || minutes > 59 || (minutes_negative && !hours_negative && hours != 0)) {
+            bad_ = true;
+            return std::nullopt;
+        }
+        const int total = hours * 60 + minutes;
+        return hours_negative || minutes_negative ? -total : total;
     }
 
     /// Latitude or longitude in "(d)ddmm.mmmm" plus hemisphere letter.
@@ -375,6 +426,24 @@ private:
     return Message{std::move(m)};
 }
 
+[[nodiscard]] Result<Message> parse_zda(const Sentence& s) {
+    FieldReader f(s.fields);
+    if (f.size() < 6) {
+        return ParseError::MissingField;
+    }
+    Zda m;
+    m.talker = s.talker;
+    m.time = f.time(0);
+    m.date = f.split_date(1);
+    m.zone_offset_min = f.zone_offset(4);
+    // Leap seconds are only ever inserted at the end of a UTC day.
+    const bool misplaced_leap = m.time && m.time->second >= 60.0 && (m.time->hour != 23 || m.time->minute != 59);
+    if (f.bad() || misplaced_leap) {
+        return ParseError::BadField;
+    }
+    return Message{std::move(m)};
+}
+
 }  // namespace
 
 Result<Message> parse_sentence(const Sentence& sentence) {
@@ -396,6 +465,9 @@ Result<Message> parse_sentence(const Sentence& sentence) {
     }
     if (t == "GLL") {
         return parse_gll(sentence);
+    }
+    if (t == "ZDA") {
+        return parse_zda(sentence);
     }
     return ParseError::UnsupportedType;
 }

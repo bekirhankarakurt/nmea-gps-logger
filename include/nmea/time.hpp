@@ -29,6 +29,9 @@ inline constexpr double kSecondsPerDay = 86400.0;
 /// Inverse of days_from_civil.
 [[nodiscard]] Date civil_from_days(std::int64_t days) noexcept;
 
+/// True when the date exists in the calendar (month lengths and leap years).
+[[nodiscard]] bool is_valid_date(const Date& date) noexcept;
+
 /// Seconds since the Unix epoch for a date and time of day.
 [[nodiscard]] double to_unix_seconds(const Date& date, const UtcTime& time) noexcept;
 

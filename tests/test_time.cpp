@@ -16,6 +16,20 @@ TEST(civil_day_conversions) {
     CHECK_EQ(leap.day, 29);
 }
 
+TEST(date_validity) {
+    CHECK(is_valid_date({2026, 1, 31}));
+    CHECK(is_valid_date({2026, 12, 31}));
+    CHECK(is_valid_date({2024, 2, 29}));
+    CHECK(is_valid_date({2000, 2, 29}));
+    CHECK(!is_valid_date({2026, 2, 29}));
+    CHECK(!is_valid_date({2100, 2, 29}));  // Century years are not leap unless divisible by 400.
+    CHECK(!is_valid_date({2026, 4, 31}));
+    CHECK(!is_valid_date({2026, 12, 32}));
+    CHECK(!is_valid_date({2026, 0, 1}));
+    CHECK(!is_valid_date({2026, 13, 1}));
+    CHECK(!is_valid_date({2026, 1, 0}));
+}
+
 TEST(unix_seconds_and_iso_format) {
     const Date d{2026, 5, 14};
     const UtcTime t{8, 30, 1.5};

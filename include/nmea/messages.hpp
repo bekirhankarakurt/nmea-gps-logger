@@ -119,7 +119,15 @@ struct Gll {
     std::optional<FaaMode> mode;
 };
 
-using Message = std::variant<Gga, Rmc, Gsa, Gsv, Vtg, Gll>;
+/// ZDA - UTC Time and Date with local time zone.
+struct Zda {
+    std::string talker;
+    std::optional<UtcTime> time;                ///< Second may be 60.x during a leap second.
+    std::optional<Date> date;
+    std::optional<int> zone_offset_min;         ///< Minutes added to local time to get UTC (east negative).
+};
+
+using Message = std::variant<Gga, Rmc, Gsa, Gsv, Vtg, Gll, Zda>;
 
 /// Short name of a fix quality, e.g. "GPS", "DGPS", "RTK".
 [[nodiscard]] std::string_view to_string(FixQuality quality) noexcept;

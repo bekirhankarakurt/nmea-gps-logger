@@ -212,6 +212,72 @@ TEST(gll_rejects_corrupt_fields) {
     }
 }
 
+TEST(zda_full) {
+    const auto r = parse("$GPZDA,082710.00,16,09,2002,00,00*64");
+    const auto m = as<Zda>(r);
+    CHECK_EQ(message_type(r.value()), "ZDA");
+    REQUIRE(m.time.has_value());
+    CHECK_NEAR(m.time->seconds_of_day(), 30430.0, 1e-9);
+    REQUIRE(m.date.has_value());
+    CHECK_EQ(m.date->year, 2002);
+    CHECK_EQ(m.date->month, 9);
+    CHECK_EQ(m.date->day, 16);
+    CHECK_EQ(m.zone_offset_min.value_or(-1), 0);
+}
+
+TEST(zda_zone_offset) {
+    const auto zone = [](const std::string& fields) {
+        return as<Zda>(parse(make_sentence("GNZDA,082710.00,16,09,2026," + fields))).zone_offset_min;
+    };
+    CHECK_EQ(zone("-03,00").value_or(0), -180);
+    CHECK_EQ(zone("-05,30").value_or(0), -330);
+    CHECK_EQ(zone("-05,-30").value_or(0), -330);
+    CHECK_EQ(zone("+03,30").value_or(0), 210);
+    CHECK_EQ(zone("-00,30").value_or(0), -30);
+    CHECK_EQ(zone("05,").value_or(0), 300);
+    CHECK(!zone(","));
+}
+
+TEST(zda_empty_fields_and_leap_second) {
+    const auto empty = as<Zda>(parse(make_sentence("GPZDA,,,,,,")));
+    CHECK(!empty.time);
+    CHECK(!empty.date);
+    CHECK(!empty.zone_offset_min);
+
+    const auto time_only = as<Zda>(parse(make_sentence("GPZDA,082710.00,,,,,")));
+    CHECK(time_only.time.has_value());
+    CHECK(!time_only.date);
+
+    const auto leap = as<Zda>(parse("$GPZDA,235960.00,31,12,2016,00,00*69"));
+    REQUIRE(leap.time.has_value());
+    CHECK_NEAR(leap.time->second, 60.0, 1e-9);
+    CHECK_NEAR(leap.time->seconds_of_day(), 86400.0, 1e-9);
+    CHECK(as<Zda>(parse(make_sentence("GPZDA,000000.00,29,02,2024,00,00"))).date.has_value());
+}
+
+TEST(zda_rejects_corrupt_fields) {
+    CHECK(parse(make_sentence("GPZDA,082710.00,16,09,2002")).error() == ParseError::MissingField);
+    for (const char* body : {
+             "GPZDA,235961.00,31,12,2016,00,00",   // second 61
+             "GPZDA,120060.00,31,12,2016,00,00",   // leap second in the middle of a day
+             "GPZDA,082710.00,29,02,2026,00,00",   // not a leap year
+             "GPZDA,082710.00,31,04,2026,00,00",   // April has 30 days
+             "GPZDA,082710.00,00,09,2026,00,00",   // day 0
+             "GPZDA,082710.00,16,13,2026,00,00",   // month 13
+             "GPZDA,082710.00,16,09,26,00,00",     // two-digit year
+             "GPZDA,082710.00,16,,2026,00,00",     // incomplete date
+             "GPZDA,082710.00,1x,09,2026,00,00",   // not a number
+             "GPZDA,082710.00,16,09,2026,15,00",   // zone beyond any real offset
+             "GPZDA,082710.00,16,09,2026,00,60",   // zone minutes
+             "GPZDA,082710.00,16,09,2026,05,-30",  // contradicting signs
+             "GPZDA,082710.00,16,09,2026,,30",     // minutes without hours
+         }) {
+        const auto r = parse(make_sentence(body));
+        REQUIRE(!r.ok());
+        CHECK_EQ(to_string(r.error()), "bad-field");
+    }
+}
+
 TEST(unsupported_and_checksum_options) {
     CHECK(parse(make_sentence("GPXTE,A,A,0.67,L,N")).error() == ParseError::UnsupportedType);
     CHECK(parse(make_sentence("PGRMZ,3250,f,3")).error() == ParseError::UnsupportedType);
