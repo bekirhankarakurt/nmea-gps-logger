@@ -23,7 +23,7 @@ enum class FixQuality {
     Simulation = 8,
 };
 
-/// FAA mode indicator (NMEA 2.3+), trailing field of RMC/VTG.
+/// FAA mode indicator (NMEA 2.3+), trailing field of RMC/VTG/GLL.
 enum class FaaMode {
     Autonomous,
     Differential,
@@ -110,7 +110,16 @@ struct Vtg {
     std::optional<FaaMode> mode;
 };
 
-using Message = std::variant<Gga, Rmc, Gsa, Gsv, Vtg>;
+/// GLL - Geographic Position, Latitude/Longitude.
+struct Gll {
+    std::string talker;
+    std::optional<GeoPoint> position;
+    std::optional<UtcTime> time;
+    bool valid{false};                          ///< Status 'A' (valid) vs 'V' (void).
+    std::optional<FaaMode> mode;
+};
+
+using Message = std::variant<Gga, Rmc, Gsa, Gsv, Vtg, Gll>;
 
 /// Short name of a fix quality, e.g. "GPS", "DGPS", "RTK".
 [[nodiscard]] std::string_view to_string(FixQuality quality) noexcept;
