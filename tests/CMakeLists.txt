@@ -32,6 +32,11 @@ add_test(NAME cli_replay_end_to_end
         -DFIXTURE=${NMEA_FIXTURE_DIR}/metu_ride.nmea
         -DWORKDIR=${CMAKE_CURRENT_BINARY_DIR}/e2e
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_end_to_end.cmake)
+add_test(NAME cli_position_errors
+    COMMAND ${CMAKE_COMMAND}
+        -DLOGGER=$<TARGET_FILE:nmea-logger>
+        -DFIXTURE=${NMEA_FIXTURE_DIR}/gll_zda_gst.nmea
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_position_errors.cmake)
 add_test(NAME cli_usage_error COMMAND nmea-logger --bogus)
 set_tests_properties(cli_usage_error PROPERTIES WILL_FAIL TRUE)
 add_test(NAME cli_help COMMAND nmea-logger --help)
