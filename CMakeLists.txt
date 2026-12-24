@@ -41,6 +41,7 @@ add_library(nmea
     src/export.cpp
     src/geo.cpp
     src/geofence.cpp
+    src/gpx_stream.cpp
     src/io.cpp
     src/parser.cpp
     src/pipeline.cpp

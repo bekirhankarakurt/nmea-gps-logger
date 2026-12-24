@@ -13,6 +13,7 @@ set(NMEA_UNIT_TESTS
     test_stats
     test_geofence
     test_export
+    test_gpx_stream
     test_io
     test_replay
     test_pipeline
@@ -37,6 +38,12 @@ add_test(NAME cli_position_errors
         -DLOGGER=$<TARGET_FILE:nmea-logger>
         -DFIXTURE=${NMEA_FIXTURE_DIR}/gll_zda_gst.nmea
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_position_errors.cmake)
+add_test(NAME cli_gpx_stream
+    COMMAND ${CMAKE_COMMAND}
+        -DLOGGER=$<TARGET_FILE:nmea-logger>
+        -DFIXTURE=${NMEA_FIXTURE_DIR}/metu_ride.nmea
+        -DWORKDIR=${CMAKE_CURRENT_BINARY_DIR}/gpx_stream
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_gpx_stream.cmake)
 add_test(NAME cli_usage_error COMMAND nmea-logger --bogus)
 set_tests_properties(cli_usage_error PROPERTIES WILL_FAIL TRUE)
 add_test(NAME cli_help COMMAND nmea-logger --help)
