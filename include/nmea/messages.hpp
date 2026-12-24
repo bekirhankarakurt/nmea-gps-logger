@@ -127,7 +127,25 @@ struct Zda {
     std::optional<int> zone_offset_min;         ///< Minutes added to local time to get UTC (east negative).
 };
 
-using Message = std::variant<Gga, Rmc, Gsa, Gsv, Vtg, Gll, Zda>;
+/// Position error statistics (1 sigma); receivers leave unknown values empty.
+struct ErrorEstimate {
+    std::optional<double> range_rms_m;          ///< RMS of the range residuals used in the solution.
+    std::optional<double> semi_major_m;         ///< Error ellipse semi-major axis.
+    std::optional<double> semi_minor_m;         ///< Error ellipse semi-minor axis.
+    std::optional<double> orientation_deg;      ///< Semi-major axis, degrees from true north.
+    std::optional<double> lat_sigma_m;
+    std::optional<double> lon_sigma_m;
+    std::optional<double> alt_sigma_m;
+};
+
+/// GST - GNSS Pseudorange Error Statistics.
+struct Gst {
+    std::string talker;
+    std::optional<UtcTime> time;
+    ErrorEstimate errors;
+};
+
+using Message = std::variant<Gga, Rmc, Gsa, Gsv, Vtg, Gll, Zda, Gst>;
 
 /// Short name of a fix quality, e.g. "GPS", "DGPS", "RTK".
 [[nodiscard]] std::string_view to_string(FixQuality quality) noexcept;

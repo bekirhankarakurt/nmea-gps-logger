@@ -30,7 +30,8 @@ std::string_view message_type(const Message& message) noexcept {
         case 3: return "GSV";
         case 4: return "VTG";
         case 5: return "GLL";
-        default: return "ZDA";
+        case 6: return "ZDA";
+        default: return "GST";
     }
 }
 
@@ -444,6 +445,31 @@ private:
     return Message{std::move(m)};
 }
 
+[[nodiscard]] Result<Message> parse_gst(const Sentence& s) {
+    FieldReader f(s.fields);
+    if (f.size() < 8) {
+        return ParseError::MissingField;
+    }
+    Gst m;
+    m.talker = s.talker;
+    m.time = f.time(0);
+    ErrorEstimate& e = m.errors;
+    e.range_rms_m = f.real(1);
+    e.semi_major_m = f.real(2);
+    e.semi_minor_m = f.real(3);
+    e.orientation_deg = f.real(4);
+    e.lat_sigma_m = f.real(5);
+    e.lon_sigma_m = f.real(6);
+    e.alt_sigma_m = f.real(7);
+    const auto negative = [](const std::optional<double>& v) { return v && *v < 0.0; };
+    if (f.bad() || negative(e.range_rms_m) || negative(e.semi_major_m) || negative(e.semi_minor_m) ||
+        negative(e.orientation_deg) || (e.orientation_deg && *e.orientation_deg > 360.0) ||
+        negative(e.lat_sigma_m) || negative(e.lon_sigma_m) || negative(e.alt_sigma_m)) {
+        return ParseError::BadField;
+    }
+    return Message{std::move(m)};
+}
+
 }  // namespace
 
 Result<Message> parse_sentence(const Sentence& sentence) {
@@ -468,6 +494,9 @@ Result<Message> parse_sentence(const Sentence& sentence) {
     }
     if (t == "ZDA") {
         return parse_zda(sentence);
+    }
+    if (t == "GST") {
+        return parse_gst(sentence);
     }
     return ParseError::UnsupportedType;
 }
