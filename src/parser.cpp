@@ -158,12 +158,12 @@ public:
             bad_ = true;  // Incomplete, or before the GPS epoch.
             return std::nullopt;
         }
-        const Date date{*year, *month, *day};
-        if (!is_valid_date(date)) {
+        const Date result{*year, *month, *day};
+        if (!is_valid_date(result)) {
             bad_ = true;
             return std::nullopt;
         }
-        return date;
+        return result;
     }
 
     /// Local zone "[-]hh","mm" as signed minutes; the sign of the hours covers both fields.
