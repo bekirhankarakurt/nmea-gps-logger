@@ -18,6 +18,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Fixed
 - Numeric fields containing `nan` or `inf` are rejected instead of being accepted as values.
+- RMC sentences with a date that does not exist, such as 31 February or 29 February outside a leap year, are rejected as `bad-field` like in ZDA.
 
 ## [1.0.0] - 2026-11-04
 

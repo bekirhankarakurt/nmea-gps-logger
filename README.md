@@ -192,7 +192,7 @@ Rejected sentences are listed with their reason (`checksum-mismatch`, `unsupport
 | Sentence | Content used | Notes |
 |---|---|---|
 | `GGA` | time, position, fix quality, satellites, HDOP, altitude, geoid separation, DGPS age/station | Quality 0 discards the fix |
-| `RMC` | time, status, position, speed (kn), course, date, magnetic variation, FAA mode | Status `V` or mode `N` marks invalid |
+| `RMC` | time, status, position, speed (kn), course, date, magnetic variation, FAA mode | Status `V` or mode `N` marks invalid; rejects impossible dates |
 | `GSA` | selection mode, 2D/3D, PRNs used, PDOP/HDOP/VDOP, NMEA 4.1 system ID | HDOP used when GGA lacks it |
 | `GSV` | satellites in view: PRN, elevation, azimuth, SNR, NMEA 4.1 signal ID | Parsed and counted, not part of fixes |
 | `VTG` | true/magnetic course, speed (kn and km/h), FAA mode | Speed/course fallback when RMC is absent |
