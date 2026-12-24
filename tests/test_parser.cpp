@@ -278,6 +278,56 @@ TEST(zda_rejects_corrupt_fields) {
     }
 }
 
+TEST(gst_full) {
+    const auto r = parse("$GPGST,172814.0,0.006,0.023,0.020,273.6,0.023,0.020,0.031*6A");
+    const auto m = as<Gst>(r);
+    CHECK_EQ(message_type(r.value()), "GST");
+    REQUIRE(m.time.has_value());
+    CHECK_NEAR(m.time->seconds_of_day(), 62894.0, 1e-9);
+    CHECK_NEAR(m.errors.range_rms_m.value_or(-1), 0.006, 1e-12);
+    CHECK_NEAR(m.errors.semi_major_m.value_or(-1), 0.023, 1e-12);
+    CHECK_NEAR(m.errors.semi_minor_m.value_or(-1), 0.020, 1e-12);
+    CHECK_NEAR(m.errors.orientation_deg.value_or(-1), 273.6, 1e-12);
+    CHECK_NEAR(m.errors.lat_sigma_m.value_or(-1), 0.023, 1e-12);
+    CHECK_NEAR(m.errors.lon_sigma_m.value_or(-1), 0.020, 1e-12);
+    CHECK_NEAR(m.errors.alt_sigma_m.value_or(-1), 0.031, 1e-12);
+}
+
+TEST(gst_empty_fields) {
+    // Receivers without an ellipse solution leave those three fields blank.
+    const auto m = as<Gst>(parse("$GPGST,082356.00,1.8,,,,1.7,1.3,2.2*7E"));
+    CHECK_NEAR(m.errors.range_rms_m.value_or(-1), 1.8, 1e-12);
+    CHECK(!m.errors.semi_major_m);
+    CHECK(!m.errors.semi_minor_m);
+    CHECK(!m.errors.orientation_deg);
+    CHECK_NEAR(m.errors.lat_sigma_m.value_or(-1), 1.7, 1e-12);
+    CHECK_NEAR(m.errors.lon_sigma_m.value_or(-1), 1.3, 1e-12);
+    CHECK_NEAR(m.errors.alt_sigma_m.value_or(-1), 2.2, 1e-12);
+
+    const auto blank = as<Gst>(parse(make_sentence("GLGST,,,,,,,,")));
+    CHECK_EQ(blank.talker, "GL");
+    CHECK(!blank.time);
+    CHECK(!blank.errors.range_rms_m);
+    CHECK(!blank.errors.alt_sigma_m);
+}
+
+TEST(gst_rejects_corrupt_fields) {
+    CHECK(parse(make_sentence("GPGST,082356.00,1.8,,,,1.7,1.3")).error() == ParseError::MissingField);
+    for (const char* body : {
+             "GPGST,082356.00,-1.8,,,,1.7,1.3,2.2",          // negative RMS
+             "GPGST,082356.00,1.8,-2.0,1.0,45,1.7,1.3,2.2",  // negative axis
+             "GPGST,082356.00,1.8,2.0,1.0,361,1.7,1.3,2.2",  // orientation out of range
+             "GPGST,082356.00,1.8,,,,1.7,-1.3,2.2",          // negative sigma
+             "GPGST,082356.00,1.8,,,,1.7,1.3,abc",           // not a number
+             "GPGST,082356.00,nan,,,,1.7,1.3,2.2",           // not finite
+             "GPGST,086056.00,1.8,,,,1.7,1.3,2.2",           // minute 60
+         }) {
+        const auto r = parse(make_sentence(body));
+        REQUIRE(!r.ok());
+        CHECK_EQ(to_string(r.error()), "bad-field");
+    }
+}
+
 TEST(unsupported_and_checksum_options) {
     CHECK(parse(make_sentence("GPXTE,A,A,0.67,L,N")).error() == ParseError::UnsupportedType);
     CHECK(parse(make_sentence("PGRMZ,3250,f,3")).error() == ParseError::UnsupportedType);
