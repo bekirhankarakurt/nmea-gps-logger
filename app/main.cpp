@@ -67,6 +67,21 @@ void arm_timer(double seconds) {
     return p.has_date ? nmea::format_iso8601(p.time_s) : nmea::format_time_of_day(p.time_s) + "Z";
 }
 
+void print_json_errors(const nmea::ErrorEstimate& e) {
+    const auto field = [](const char* key, const std::optional<double>& value, int decimals) {
+        if (value) {
+            std::cout << ",\"" << key << "\":" << fmt(*value, decimals);
+        }
+    };
+    field("range_rms_m", e.range_rms_m, 3);
+    field("err_major_m", e.semi_major_m, 3);
+    field("err_minor_m", e.semi_minor_m, 3);
+    field("err_orient_deg", e.orientation_deg, 1);
+    field("sigma_lat_m", e.lat_sigma_m, 3);
+    field("sigma_lon_m", e.lon_sigma_m, 3);
+    field("sigma_alt_m", e.alt_sigma_m, 3);
+}
+
 void print_fix(const nmea::TrackPoint& p, bool json) {
     if (json) {
         std::cout << R"({"type":"fix","time":")" << time_text(p) << R"(","lat":)" << fmt(p.position.lat_deg, 7)
@@ -86,7 +101,9 @@ void print_fix(const nmea::TrackPoint& p, bool json) {
         if (p.satellites) {
             std::cout << R"(,"sats":)" << *p.satellites;
         }
-        std::cout << R"(,"quality":")" << nmea::to_string(p.quality) << "\"}\n";
+        std::cout << R"(,"quality":")" << nmea::to_string(p.quality) << '"';
+        print_json_errors(p.errors);
+        std::cout << "}\n";
         return;
     }
     std::cout << time_text(p) << "  " << fmt(p.position.lat_deg, 6) << ' ' << fmt(p.position.lon_deg, 6);
@@ -104,6 +121,13 @@ void print_fix(const nmea::TrackPoint& p, bool json) {
     }
     if (p.satellites) {
         std::cout << "  sats " << *p.satellites;
+    }
+    if (p.errors.lat_sigma_m && p.errors.lon_sigma_m) {
+        std::cout << "  sigma " << fmt(*p.errors.lat_sigma_m, 2) << '/' << fmt(*p.errors.lon_sigma_m, 2);
+        if (p.errors.alt_sigma_m) {
+            std::cout << '/' << fmt(*p.errors.alt_sigma_m, 2);
+        }
+        std::cout << " m";
     }
     std::cout << "  " << nmea::to_string(p.quality) << '\n';
 }
@@ -190,7 +214,8 @@ void write_atomically(const std::string& path, Writer&& writer) {
     return std::visit(
         [](const auto& m) -> std::optional<double> {
             using T = std::decay_t<decltype(m)>;
-            if constexpr (std::is_same_v<T, nmea::Gga> || std::is_same_v<T, nmea::Rmc>) {
+            if constexpr (std::is_same_v<T, nmea::Gga> || std::is_same_v<T, nmea::Rmc> ||
+                          std::is_same_v<T, nmea::Gll>) {
                 if (m.time) {
                     return m.time->seconds_of_day();
                 }
