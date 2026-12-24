@@ -6,7 +6,6 @@
 #include <csignal>
 #include <cstdlib>
 #include <fstream>
-#include <iterator>
 #include <sstream>
 #include <sys/resource.h>
 #include <system_error>
@@ -36,7 +35,9 @@ public:
     [[nodiscard]] std::string path() const { return dir_ + "/track.gpx"; }
     [[nodiscard]] std::string read() const {
         std::ifstream in(path(), std::ios::binary);
-        return {std::istreambuf_iterator<char>(in), {}};
+        std::ostringstream content;
+        content << in.rdbuf();
+        return content.str();
     }
 
 private:
